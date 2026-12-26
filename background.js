@@ -33,9 +33,26 @@ function updateBadge(count) {
   }
 }
 
+const CONCURRENCY = 1;
+const FETCH_DELAY_MIN_MS = 500;
+const FETCH_DELAY_MAX_MS = 1100;
+const RATE_LIMIT_ERROR =
+  'YouTube temporarily blocked or redirected this request (rate limit/check). Open a video on YouTube once, then try again.';
+
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function randomFetchDelayMs() {
+  return (
+    FETCH_DELAY_MIN_MS +
+    Math.floor(Math.random() * (FETCH_DELAY_MAX_MS - FETCH_DELAY_MIN_MS + 1))
+  );
+}
+
 async function fetchWatchData(videoId) {
   const url = `https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}&hl=en`;
-  const modes = ['omit', 'include'];
+  const modes = ['include', 'omit'];
   let lastError = 'Failed to fetch video data';
   let bestResult = null;
   let bestScore = -1;
@@ -48,8 +65,13 @@ async function fetchWatchData(videoId) {
         method: 'GET',
         credentials,
         cache: 'no-store',
+        redirect: 'manual',
         signal: controller.signal
       });
+
+      if (res.type === 'opaqueredirect' || res.status === 429) {
+        return { ok: false, rateLimited: true, error: RATE_LIMIT_ERROR };
+      }
 
       if (!res.ok) {
         lastError = `HTTP ${res.status}`;
@@ -60,10 +82,13 @@ async function fetchWatchData(videoId) {
       const parsed = core.parseWatchPageHtml(html, videoId);
       if (parsed.ok) {
         const score = core.scoreWatchDataCompleteness(parsed.data);
-        if (score >= 8) return parsed;
         if (score > bestScore) {
           bestScore = score;
           bestResult = parsed;
+        }
+        // Only spend a second request when core subs or likes counts are missing.
+        if (Number.isFinite(parsed.data.subs) && Number.isFinite(parsed.data.likes)) {
+          return bestResult;
         }
         continue;
       }
@@ -103,14 +128,49 @@ async function fetchAndSave(videoId) {
     }
     await writeState(state);
   });
+
+  return result;
 }
 
-async function runBatchFetch(videoIds, concurrency = 3) {
+async function markRemainingRateLimited(ids) {
+  if (!ids.length) return;
+  const idSet = new Set(ids);
+  await withLock(async () => {
+    const state = await readState();
+    let changed = false;
+    for (const v of state.videos) {
+      if (idSet.has(v.id) && v.status === 'loading') {
+        v.status = 'error';
+        v.error = RATE_LIMIT_ERROR;
+        changed = true;
+      }
+    }
+    if (changed) {
+      await writeState(state);
+    }
+  });
+}
+
+async function runBatchFetch(videoIds, concurrency = CONCURRENCY) {
   const queue = videoIds.slice();
+  let aborted = false;
+  let fetchedCount = 0;
+
   const workers = Array.from({ length: Math.min(concurrency, queue.length) }, async () => {
-    while (queue.length > 0) {
+    while (queue.length > 0 && !aborted) {
+      if (fetchedCount > 0) {
+        await sleep(randomFetchDelayMs());
+        if (aborted || queue.length === 0) break;
+      }
       const id = queue.shift();
-      await fetchAndSave(id);
+      fetchedCount++;
+      const result = await fetchAndSave(id);
+      if (result?.rateLimited) {
+        aborted = true;
+        const remaining = queue.splice(0);
+        await markRemainingRateLimited(remaining);
+        break;
+      }
     }
   });
   await Promise.all(workers);
