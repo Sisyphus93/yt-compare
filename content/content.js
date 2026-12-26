@@ -12,16 +12,19 @@
   const ICON_COPY = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="5.5" y="5.5" width="7.5" height="7.5" rx="1.6"/><path d="M10.5 5.5V4a1.5 1.5 0 0 0-1.5-1.5H4A1.5 1.5 0 0 0 2.5 4v5A1.5 1.5 0 0 0 4 10.5h1.5"/></svg>';
   const ICON_CLOSE = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>';
   const ICON_TRASH = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2.8 4.2h10.4M6 4.2V3a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v1.2M4.5 4.2l.6 8.6a1.2 1.2 0 0 0 1.2 1.1h3.4a1.2 1.2 0 0 0 1.2-1.1l.6-8.6"/></svg>';
+  const ICON_CHEVRON = '<svg class="chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6l4 4 4-4"/></svg>';
 
   let state = {
     videos: [],
-    prefs: { ...core.DEFAULT_PREFS }
+    prefs: core.normalizePrefs(core.DEFAULT_PREFS)
   };
   let modalOpen = false;
   let toastTimer = null;
   let scanTimer = null;
   let hoverCard = null;
   let hoverRaf = 0;
+  let dismissedLegacyHint = false;
+  const expandedIds = new Set();
 
   function safeSend(message) {
     return new Promise((resolve) => {
@@ -356,8 +359,10 @@
       --text-3: #71717a;
       --accent: #34d399;
       --accent-soft: rgba(52, 211, 153, 0.14);
+      --warn: #fbbf24;
+      --warn-soft: rgba(251, 191, 36, 0.12);
       --bar-bg: rgba(255, 255, 255, 0.07);
-      --bar-fill: rgba(255, 255, 255, 0.24);
+      --bar-fill: rgba(255, 255, 255, 0.28);
       --danger: #f87171;
       --shadow: 0 24px 64px rgba(0, 0, 0, 0.55), 0 0 0 1px var(--border);
       color: var(--text);
@@ -374,8 +379,10 @@
       --text-3: #a1a1aa;
       --accent: #059669;
       --accent-soft: rgba(5, 150, 105, 0.11);
+      --warn: #b45309;
+      --warn-soft: rgba(217, 119, 6, 0.1);
       --bar-bg: rgba(0, 0, 0, 0.06);
-      --bar-fill: rgba(0, 0, 0, 0.22);
+      --bar-fill: rgba(0, 0, 0, 0.24);
       --danger: #dc2626;
       --shadow: 0 24px 64px rgba(0, 0, 0, 0.16), 0 0 0 1px var(--border);
       color-scheme: light;
@@ -460,8 +467,8 @@
     }
 
     .modal {
-      width: min(980px, 100%);
-      max-height: min(82vh, 720px);
+      width: min(1120px, 100%);
+      max-height: min(84vh, 760px);
       background: var(--bg);
       backdrop-filter: blur(24px);
       -webkit-backdrop-filter: blur(24px);
@@ -614,6 +621,65 @@
       border-color: var(--accent);
     }
 
+    .legacy-banner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 8px 20px;
+      background: var(--warn-soft);
+      border-bottom: 1px solid var(--border);
+      color: var(--text-2);
+      font-size: 11.5px;
+    }
+
+    .legacy-banner-actions {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      flex-shrink: 0;
+    }
+
+    .link-btn {
+      border: 0;
+      background: transparent;
+      color: var(--warn);
+      font-family: inherit;
+      font-size: 11.5px;
+      font-weight: 600;
+      cursor: pointer;
+      padding: 2px 6px;
+      border-radius: 5px;
+    }
+
+    .link-btn:hover {
+      background: var(--bg-hover);
+    }
+
+    .dismiss-btn {
+      width: 22px;
+      height: 22px;
+      border: 0;
+      background: transparent;
+      color: var(--text-3);
+      border-radius: 5px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      padding: 0;
+    }
+
+    .dismiss-btn:hover {
+      background: var(--bg-hover);
+      color: var(--text);
+    }
+
+    .dismiss-btn svg {
+      width: 12px;
+      height: 12px;
+    }
+
     .table-wrap {
       flex: 1;
       overflow: auto;
@@ -623,7 +689,6 @@
     table {
       width: 100%;
       border-collapse: collapse;
-      min-width: 720px;
     }
 
     thead th {
@@ -632,12 +697,11 @@
       z-index: 2;
       background: var(--bg-solid);
       text-align: right;
-      font-size: 11px;
+      font-size: 10.5px;
       font-weight: 500;
       color: var(--text-3);
-      text-transform: uppercase;
-      letter-spacing: 0.04em;
-      padding: 12px 10px 10px;
+      letter-spacing: 0.02em;
+      padding: 12px 7px 10px;
       border-bottom: 1px solid var(--border);
       cursor: pointer;
       user-select: none;
@@ -645,64 +709,119 @@
       transition: color 0.14s;
     }
 
-    thead th:first-child {
-      text-align: left;
+    thead th.col-rank {
+      width: 28px;
+      text-align: center;
       padding-left: 0;
+      padding-right: 4px;
       cursor: default;
     }
 
-    thead th:last-child {
-      width: 44px;
+    thead th.col-video {
+      text-align: left;
+      padding-left: 4px;
+      cursor: default;
+    }
+
+    thead th.col-index {
+      width: 108px;
+    }
+
+    thead th.col-actions {
+      width: 34px;
       cursor: default;
       padding-right: 0;
+      padding-left: 2px;
     }
 
-    thead th:hover:not(:first-child):not(:last-child),
+    thead th:hover:not(.col-rank):not(.col-video):not(.col-actions),
     thead th.sorted {
       color: var(--text);
     }
 
-    tbody tr {
+    tbody tr.video-row {
       border-bottom: 1px solid var(--border);
       transition: background-color 0.12s;
     }
 
-    tbody tr:last-child {
-      border-bottom: 0;
+    tbody tr.video-row.is-clickable {
+      cursor: pointer;
     }
 
-    tbody tr:hover {
+    tbody tr.video-row.is-expanded {
+      background: var(--bg-soft);
+      border-bottom-color: transparent;
+    }
+
+    tbody tr.video-row:hover {
       background: var(--bg-hover);
     }
 
+    tbody tr.video-row.last-row:not(.is-expanded) {
+      border-bottom: 0;
+    }
+
+    tbody tr.breakdown-row {
+      border-bottom: 1px solid var(--border);
+      background: var(--bg-soft);
+    }
+
+    tbody tr.breakdown-row.last-row {
+      border-bottom: 0;
+    }
+
+    tbody tr.breakdown-row td {
+      padding: 2px 0 12px;
+      text-align: left;
+    }
+
     td {
-      padding: 12px 10px;
+      padding: 10px 7px;
       vertical-align: middle;
       text-align: right;
       font-variant-numeric: tabular-nums;
     }
 
-    td:first-child {
-      text-align: left;
+    td.col-rank {
+      width: 28px;
+      text-align: center;
       padding-left: 0;
-      max-width: 340px;
+      padding-right: 4px;
     }
 
-    td:last-child {
+    td.col-video {
+      text-align: left;
+      padding-left: 4px;
+      max-width: 300px;
+      min-width: 200px;
+    }
+
+    td.col-actions {
       padding-right: 0;
-      width: 44px;
+      padding-left: 2px;
+      width: 34px;
+    }
+
+    .rank-num {
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--text-3);
+    }
+
+    .rank-num.leader {
+      color: var(--accent);
     }
 
     .video-cell {
       display: flex;
       align-items: center;
-      gap: 12px;
-      min-width: 240px;
+      gap: 10px;
+      min-width: 0;
     }
 
     .thumb {
-      width: 72px;
-      height: 40px;
+      width: 68px;
+      height: 38px;
       border-radius: 6px;
       object-fit: cover;
       flex-shrink: 0;
@@ -712,6 +831,7 @@
 
     .video-meta {
       min-width: 0;
+      flex: 1;
       display: flex;
       flex-direction: column;
       gap: 2px;
@@ -720,7 +840,7 @@
     .video-title {
       color: var(--text);
       text-decoration: none;
-      font-size: 13px;
+      font-size: 12.5px;
       font-weight: 500;
       white-space: nowrap;
       overflow: hidden;
@@ -734,10 +854,44 @@
 
     .video-sub {
       color: var(--text-3);
-      font-size: 11.5px;
+      font-size: 11px;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .video-sub-text {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .badge-row {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      flex-shrink: 0;
+    }
+
+    .tiny-badge {
+      font-size: 9.5px;
+      font-weight: 600;
+      line-height: 1;
+      padding: 2px 5px;
+      border-radius: 4px;
+      background: var(--bg-soft);
+      border: 1px solid var(--border);
+      color: var(--text-2);
+      white-space: nowrap;
+    }
+
+    .tiny-badge.warn {
+      color: var(--warn);
+      background: var(--warn-soft);
+      border-color: transparent;
     }
 
     .raw-num {
@@ -750,30 +904,74 @@
       display: inline-flex;
       flex-direction: column;
       align-items: flex-end;
-      gap: 5px;
-      min-width: 86px;
+      gap: 4px;
     }
 
     .metric-val {
-      font-size: 13.5px;
-      font-weight: 600;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text);
+      white-space: nowrap;
+    }
+
+    .index-cell {
+      display: inline-flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 7px;
+      width: 100%;
+    }
+
+    .index-stack {
+      display: inline-flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 4px;
+    }
+
+    .index-val {
+      font-size: 13px;
+      font-weight: 700;
       color: var(--text);
       padding: 1px 6px;
       border-radius: 6px;
+      white-space: nowrap;
       letter-spacing: -0.01em;
     }
 
-    .metric-val.leader {
+    .index-val.leader {
       color: var(--accent);
       background: var(--accent-soft);
     }
 
+    .chevron {
+      width: 14px;
+      height: 14px;
+      color: var(--text-3);
+      flex-shrink: 0;
+      transition: transform 0.16s ease, color 0.14s ease;
+    }
+
+    tbody tr.video-row:hover .chevron {
+      color: var(--text-2);
+    }
+
+    tbody tr.video-row.is-expanded .chevron {
+      transform: rotate(180deg);
+      color: var(--accent);
+    }
+
     .bar-track {
-      width: 76px;
+      width: 56px;
       height: 3px;
       border-radius: 999px;
       background: var(--bar-bg);
       overflow: hidden;
+    }
+
+    .bar-track.index-bar {
+      width: 68px;
+      height: 4px;
     }
 
     .bar-fill {
@@ -787,6 +985,79 @@
       background: var(--accent);
     }
 
+    .breakdown-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px;
+      padding: 4px 0 0;
+    }
+
+    .metric-card {
+      background: var(--bg-solid);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 9px 11px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      min-width: 0;
+    }
+
+    .metric-card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      font-size: 10.5px;
+      font-weight: 500;
+      color: var(--text-2);
+    }
+
+    .metric-weight {
+      font-size: 10px;
+      font-weight: 600;
+      color: var(--text-3);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .metric-card-val {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--text);
+      font-variant-numeric: tabular-nums;
+      letter-spacing: -0.01em;
+    }
+
+    .metric-card-raw {
+      font-size: 10.5px;
+      color: var(--text-3);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .metric-card-score {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      margin-top: 2px;
+    }
+
+    .metric-card-score .bar-track {
+      flex: 1;
+      width: auto;
+      height: 4px;
+    }
+
+    .score-pill {
+      font-size: 10.5px;
+      font-weight: 600;
+      color: var(--text-2);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
     .row-actions {
       display: inline-flex;
       align-items: center;
@@ -795,13 +1066,13 @@
       transition: opacity 0.14s;
     }
 
-    tbody tr:hover .row-actions {
+    tbody tr.video-row:hover .row-actions {
       opacity: 1;
     }
 
     .skeleton {
       display: inline-block;
-      width: 54px;
+      width: 50px;
       height: 14px;
       border-radius: 4px;
       background: var(--bar-bg);
@@ -815,7 +1086,7 @@
 
     .err-text {
       color: var(--danger);
-      font-size: 11.5px;
+      font-size: 11px;
     }
 
     .summary-row {
@@ -830,11 +1101,26 @@
       color: var(--text-2);
     }
 
+    .footer-note {
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+      min-width: 0;
+    }
+
+    .footer-sub {
+      font-size: 10px;
+      color: var(--text-3);
+      white-space: nowrap;
+    }
+
     .summary-metrics {
       display: flex;
       align-items: center;
-      gap: 18px;
+      gap: 16px;
       font-variant-numeric: tabular-nums;
+      flex-wrap: wrap;
+      justify-content: flex-end;
     }
 
     .summary-metrics strong {
@@ -965,10 +1251,21 @@
             <button type="button" class="btn-sm" id="ytc-add-current" style="display:none">+ Current</button>
           </form>
 
+          <div class="legacy-banner" id="ytc-legacy-banner" style="display:none">
+            <span>Some entries are missing comments or publish dates.</span>
+            <div class="legacy-banner-actions">
+              <button type="button" class="link-btn" id="ytc-legacy-refresh">Refresh</button>
+              <button type="button" class="dismiss-btn" id="ytc-legacy-dismiss" title="Dismiss">${ICON_CLOSE}</button>
+            </div>
+          </div>
+
           <div class="table-wrap" id="ytc-body"></div>
 
           <div class="summary-row" id="ytc-footer" style="display:none">
-            <span>Average across loaded videos</span>
+            <div class="footer-note" title="Index (0–100) is relative to the current list — adding or removing an outlier shifts other scores slightly. Weights: 30% Likes / Views, 25% Views / Subs, 25% Velocity, 20% Comments / Views.">
+              <span>Average across loaded videos</span>
+              <span class="footer-sub">Relative 0–100 · weights 30 / 25 / 25 / 20</span>
+            </div>
             <div class="summary-metrics" id="ytc-averages"></div>
           </div>
         </div>
@@ -987,6 +1284,7 @@
   const modePctBtn = shadow.getElementById('ytc-mode-pct');
   const modeRatioBtn = shadow.getElementById('ytc-mode-ratio');
   const bodyEl = shadow.getElementById('ytc-body');
+  const legacyBannerEl = shadow.getElementById('ytc-legacy-banner');
   const footerEl = shadow.getElementById('ytc-footer');
   const averagesEl = shadow.getElementById('ytc-averages');
   const addForm = shadow.getElementById('ytc-add-form');
@@ -1011,26 +1309,128 @@
     }
   }
 
-  function metricCellHtml(video, key, maxVal, mode) {
+  function pruneExpanded() {
+    const valid = new Set(state.videos.filter((v) => v.status === 'ready').map((v) => v.id));
+    for (const id of expandedIds) {
+      if (!valid.has(id)) expandedIds.delete(id);
+    }
+  }
+
+  function metricCellHtml(video, res, key, mode) {
     if (video.status === 'loading') {
       return '<span class="skeleton"></span>';
     }
     if (video.status === 'error') {
       return '<span class="err-text">—</span>';
     }
-    const m = core.computeMetrics(video);
-    const val = m[key];
-    const formatted = core.formatMetric(key, val, mode);
-    const tooltip = core.escapeHtml(core.getMetricTooltip(key, video));
-    const readyCount = state.videos.filter((v) => v.status === 'ready').length;
-    const isLeader = readyCount >= 2 && Number.isFinite(val) && maxVal > 0 && Math.abs(val - maxVal) < 1e-12;
-    const pctWidth = Number.isFinite(val) && maxVal > 0 ? Math.max(4, Math.min(100, (val / maxVal) * 100)) : 0;
+    const rawVal = key === 'velocity' ? res?.raw?.velocity1yEq : res?.raw?.[key];
+    const score = res?.scores?.[key];
+    const formatted = key === 'commentRate' && video.commentsDisabled
+      ? 'Off'
+      : core.formatMetric(key, rawVal, mode);
+    const tooltip = core.escapeHtml(core.getMetricTooltip(key, video, res, mode));
+    const pctWidth = Number.isFinite(score) ? Math.max(0, Math.min(100, score)) : 0;
 
     return `
       <div class="metric-cell" title="${tooltip}">
-        <span class="metric-val${isLeader ? ' leader' : ''}">${core.escapeHtml(formatted)}</span>
-        <div class="bar-track"><div class="bar-fill${isLeader ? ' leader' : ''}" style="width:${pctWidth.toFixed(1)}%"></div></div>
+        <span class="metric-val">${core.escapeHtml(formatted)}</span>
+        <div class="bar-track"><div class="bar-fill" style="width:${pctWidth.toFixed(1)}%"></div></div>
       </div>
+    `;
+  }
+
+  function indexCellHtml(video, res, readyCount, mode) {
+    if (video.status === 'loading') {
+      return '<span class="skeleton"></span>';
+    }
+    if (video.status === 'error') {
+      return '<span class="err-text">—</span>';
+    }
+    const val = res?.index;
+    const isLeader = readyCount >= 2 && res?.rank === 1 && Number.isFinite(val);
+    const pctWidth = Number.isFinite(val) ? Math.max(0, Math.min(100, val)) : 0;
+    const tooltip = core.escapeHtml(core.getIndexTooltip(video, res, mode));
+
+    return `
+      <div class="index-cell" title="${tooltip}">
+        <div class="index-stack">
+          <span class="index-val${isLeader ? ' leader' : ''}">${core.escapeHtml(core.formatIndex(val))}</span>
+          <div class="bar-track index-bar"><div class="bar-fill${isLeader ? ' leader' : ''}" style="width:${pctWidth.toFixed(1)}%"></div></div>
+        </div>
+        ${ICON_CHEVRON}
+      </div>
+    `;
+  }
+
+  function breakdownRowHtml(video, res, mode, isLast) {
+    const viewLabel = core.formatCompact(video.views);
+    const subLabel = video.subsApprox ? `~${core.formatCompact(video.subs)}` : core.formatCompact(video.subs);
+    const likeLabel = video.likesApprox ? `~${core.formatCompact(video.likes)}` : core.formatCompact(video.likes);
+    const commentLabel = video.commentsApprox ? `~${core.formatCompact(video.comments)}` : core.formatCompact(video.comments);
+    const dateStr = video.publishDate || (typeof video.publishedAt === 'string' ? video.publishedAt.slice(0, 10) : '');
+
+    const cards = core.METRIC_KEYS.map((key) => {
+      const label = core.METRIC_LABELS[key];
+      const weightPct = `${Math.round(core.INDEX_WEIGHTS[key] * 100)}%`;
+      const score = res?.scores?.[key];
+      const width = Number.isFinite(score) ? Math.max(0, Math.min(100, score)) : 0;
+      const tip = core.escapeHtml(core.getMetricTooltip(key, video, res, mode));
+
+      let valText = '—';
+      let rawText = '';
+
+      if (key === 'likeRate') {
+        valText = core.formatMetric('likeRate', res?.raw?.likeRate, mode);
+        rawText = Number.isFinite(res?.raw?.likeRate)
+          ? `${likeLabel} / ${viewLabel}`
+          : 'Likes unavailable';
+      } else if (key === 'viewsPerSub') {
+        valText = core.formatMetric('viewsPerSub', res?.raw?.viewsPerSub, mode);
+        rawText = Number.isFinite(res?.raw?.viewsPerSub)
+          ? `${viewLabel} / ${subLabel}`
+          : 'Subs unavailable';
+      } else if (key === 'velocity') {
+        valText = core.formatVelocity(res?.raw?.velocity1yEq);
+        rawText = Number.isFinite(res?.raw?.velocity)
+          ? `${core.formatCompact(res.raw.viewsPerDay)}/d · ${core.formatAge(res.raw.ageDays)}${dateStr ? ` (${dateStr})` : ''}`
+          : 'Publish date missing — refresh';
+      } else if (key === 'commentRate') {
+        if (video.commentsDisabled) {
+          valText = 'Off';
+          rawText = 'Comments off — re-weighted';
+        } else if (!Number.isFinite(res?.raw?.commentRate)) {
+          valText = '—';
+          rawText = 'Unavailable — refresh';
+        } else {
+          valText = core.formatMetric('commentRate', res.raw.commentRate, mode);
+          rawText = `${commentLabel} / ${viewLabel}`;
+        }
+      }
+
+      const scoreText = Number.isFinite(score) ? `${score.toFixed(1)}` : 'Re-wtd';
+
+      return `
+        <div class="metric-card" title="${tip}">
+          <div class="metric-card-head">
+            <span>${core.escapeHtml(label)}</span>
+            <span class="metric-weight">${weightPct}</span>
+          </div>
+          <div class="metric-card-val">${core.escapeHtml(valText)}</div>
+          <div class="metric-card-raw">${core.escapeHtml(rawText)}</div>
+          <div class="metric-card-score">
+            <div class="bar-track"><div class="bar-fill${score >= 99.9 ? ' leader' : ''}" style="width:${width.toFixed(1)}%"></div></div>
+            <span class="score-pill">${core.escapeHtml(scoreText)}</span>
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    return `
+      <tr class="breakdown-row${isLast ? ' last-row' : ''}">
+        <td colspan="11">
+          <div class="breakdown-grid">${cards}</div>
+        </td>
+      </tr>
     `;
   }
 
@@ -1053,7 +1453,10 @@
   }
 
   function renderModal() {
-    const mode = state.prefs.displayMode || 'percent';
+    state.prefs = core.normalizePrefs(state.prefs);
+    pruneExpanded();
+
+    const mode = state.prefs.displayMode;
     modePctBtn.classList.toggle('active', mode === 'percent');
     modeRatioBtn.classList.toggle('active', mode === 'ratio');
 
@@ -1062,6 +1465,7 @@
     addCurrentBtn.style.display = showCurrent ? 'inline-block' : 'none';
 
     if (state.videos.length === 0) {
+      legacyBannerEl.style.display = 'none';
       footerEl.style.display = 'none';
       bodyEl.innerHTML = `
         <div class="empty">
@@ -1072,26 +1476,48 @@
       return;
     }
 
-    const sorted = core.sortVideos(state.videos, state.prefs.sortBy, state.prefs.sortDir);
-    const summary = core.computeSummary(state.videos);
+    const indexData = core.computeIndexResults(state.videos);
+    const summary = core.computeSummary(state.videos, indexData);
+    const sorted = core.sortVideos(state.videos, state.prefs.sortBy, state.prefs.sortDir, indexData);
+    const readyCount = summary.readyCount;
 
-    const rowsHtml = sorted.map((v) => {
+    legacyBannerEl.style.display = summary.hasLegacyMissingData && !dismissedLegacyHint ? 'flex' : 'none';
+
+    const rowsHtml = sorted.map((v, idx) => {
+      const res = indexData.byId[v.id];
+      const safeId = core.escapeHtml(v.id);
       const safeTitle = core.escapeHtml(v.title || 'Untitled');
       const safeChannel = core.escapeHtml(v.channel || '');
       const safeUrl = core.escapeHtml(core.sanitizeHttpUrl(v.url) || `https://www.youtube.com/watch?v=${encodeURIComponent(v.id)}`);
       const safeThumb = core.escapeHtml(core.sanitizeHttpUrl(v.thumbnail) || `https://i.ytimg.com/vi/${encodeURIComponent(v.id)}/mqdefault.jpg`);
+      const isReady = v.status === 'ready';
+      const isExpanded = isReady && expandedIds.has(v.id);
+      const isLast = idx === sorted.length - 1;
+      const isLeaderRank = readyCount >= 2 && res?.rank === 1;
+
+      const badges = [];
+      if (isReady && res?.lowSample) {
+        badges.push('<span class="tiny-badge warn" title="Under 200 views — excluded from min/max bounds">Low sample</span>');
+      }
+      if (isReady && v.commentsDisabled) {
+        badges.push('<span class="tiny-badge" title="Comments turned off — weight re-distributed">Comments off</span>');
+      } else if (isReady && res?.legacyMissing) {
+        badges.push('<span class="tiny-badge warn" title="Missing comments or publish date — refresh to update">Refresh</span>');
+      }
+      const badgesHtml = badges.length > 0 ? `<span class="badge-row">${badges.join('')}</span>` : '';
 
       const subLine = v.status === 'error'
         ? `<span class="err-text">${core.escapeHtml(v.error || 'Could not load')}</span>`
-        : safeChannel;
+        : `<span class="video-sub-text">${safeChannel}</span>${badgesHtml}`;
 
-      const rawSubs = v.status === 'ready' ? core.formatCompact(v.subs) : '—';
-      const rawViews = v.status === 'ready' ? core.formatCompact(v.views) : '—';
-      const rawLikes = v.status === 'ready' ? core.formatCompact(v.likes) : '—';
+      const rawSubs = isReady ? `${v.subsApprox ? '~' : ''}${core.formatCompact(v.subs)}` : '—';
+      const rawViews = isReady ? core.formatCompact(v.views) : '—';
+      const rawAge = isReady ? core.formatAge(res?.ageDays) : '—';
 
-      return `
-        <tr>
-          <td>
+      const row = `
+        <tr class="video-row${isReady ? ' is-clickable' : ''}${isExpanded ? ' is-expanded' : ''}${isLast ? ' last-row' : ''}" data-id="${safeId}">
+          <td class="col-rank"><span class="rank-num${isLeaderRank ? ' leader' : ''}">${res && Number.isFinite(res.rank) ? res.rank : '—'}</span></td>
+          <td class="col-video">
             <div class="video-cell">
               <a href="${safeUrl}" target="_blank" rel="noopener noreferrer">
                 <img class="thumb" src="${safeThumb}" alt="" loading="lazy" />
@@ -1104,44 +1530,51 @@
           </td>
           <td><span class="raw-num" title="${core.formatExact(v.subs)}">${rawSubs}</span></td>
           <td><span class="raw-num" title="${core.formatExact(v.views)}">${rawViews}</span></td>
-          <td><span class="raw-num" title="${core.formatExact(v.likes)}">${rawLikes}</span></td>
-          <td>${metricCellHtml(v, 'subToViews', summary.max.subToViews, mode)}</td>
-          <td>${metricCellHtml(v, 'subToLikes', summary.max.subToLikes, mode)}</td>
-          <td>${metricCellHtml(v, 'likesToViews', summary.max.likesToViews, mode)}</td>
-          <td>
+          <td><span class="raw-num" title="${core.escapeHtml(v.publishDate || '')}">${rawAge}</span></td>
+          <td>${metricCellHtml(v, res, 'likeRate', mode)}</td>
+          <td>${metricCellHtml(v, res, 'viewsPerSub', mode)}</td>
+          <td>${metricCellHtml(v, res, 'velocity', mode)}</td>
+          <td>${metricCellHtml(v, res, 'commentRate', mode)}</td>
+          <td>${indexCellHtml(v, res, readyCount, mode)}</td>
+          <td class="col-actions">
             <div class="row-actions">
-              <button type="button" class="icon-btn" data-action="remove" data-id="${core.escapeHtml(v.id)}" title="Remove">${ICON_CLOSE}</button>
+              <button type="button" class="icon-btn" data-action="remove" data-id="${safeId}" title="Remove">${ICON_CLOSE}</button>
             </div>
           </td>
         </tr>
       `;
+
+      return isExpanded ? row + breakdownRowHtml(v, res, mode, isLast) : row;
     }).join('');
 
     bodyEl.innerHTML = `
       <table>
         <thead>
           <tr>
-            <th>Video</th>
+            <th class="col-rank" title="Rank by composite Index">#</th>
+            <th class="col-video">Video</th>
             <th data-sort="subs" class="${state.prefs.sortBy === 'subs' ? 'sorted' : ''}">Subs${sortIndicator('subs')}</th>
             <th data-sort="views" class="${state.prefs.sortBy === 'views' ? 'sorted' : ''}">Views${sortIndicator('views')}</th>
-            <th data-sort="likes" class="${state.prefs.sortBy === 'likes' ? 'sorted' : ''}">Likes${sortIndicator('likes')}</th>
-            <th data-sort="subToViews" class="${state.prefs.sortBy === 'subToViews' ? 'sorted' : ''}" title="Views ÷ Subscribers">Sub → Views${sortIndicator('subToViews')}</th>
-            <th data-sort="subToLikes" class="${state.prefs.sortBy === 'subToLikes' ? 'sorted' : ''}" title="Likes ÷ Subscribers">Sub → Likes${sortIndicator('subToLikes')}</th>
-            <th data-sort="likesToViews" class="${state.prefs.sortBy === 'likesToViews' ? 'sorted' : ''}" title="Likes ÷ Views">Likes → Views${sortIndicator('likesToViews')}</th>
-            <th></th>
+            <th data-sort="age" class="${state.prefs.sortBy === 'age' ? 'sorted' : ''}" title="Time since publish">Age${sortIndicator('age')}</th>
+            <th data-sort="likeRate" class="${state.prefs.sortBy === 'likeRate' ? 'sorted' : ''}" title="Likes / Views (30% weight)">Likes / Views${sortIndicator('likeRate')}</th>
+            <th data-sort="viewsPerSub" class="${state.prefs.sortBy === 'viewsPerSub' ? 'sorted' : ''}" title="Views / Subs (25% weight)">Views / Subs${sortIndicator('viewsPerSub')}</th>
+            <th data-sort="velocity" class="${state.prefs.sortBy === 'velocity' ? 'sorted' : ''}" title="1-year-equivalent pace from views / √(age + 7) (25% weight)">Velocity${sortIndicator('velocity')}</th>
+            <th data-sort="commentRate" class="${state.prefs.sortBy === 'commentRate' ? 'sorted' : ''}" title="Comments / Views (20% weight)">Comments / Views${sortIndicator('commentRate')}</th>
+            <th class="col-index ${state.prefs.sortBy === 'index' ? 'sorted' : ''}" data-sort="index" title="Composite 0–100 Index (30% Likes / Views, 25% Views / Subs, 25% Velocity, 20% Comments / Views)">Index${sortIndicator('index')}</th>
+            <th class="col-actions"></th>
           </tr>
         </thead>
         <tbody>${rowsHtml}</tbody>
       </table>
     `;
 
-    const readyCount = state.videos.filter((v) => v.status === 'ready').length;
     if (readyCount >= 2) {
       footerEl.style.display = 'flex';
       averagesEl.innerHTML = `
-        <span>Sub→Views<strong>${core.escapeHtml(core.formatMetric('subToViews', summary.avg.subToViews, mode))}</strong></span>
-        <span>Sub→Likes<strong>${core.escapeHtml(core.formatMetric('subToLikes', summary.avg.subToLikes, mode))}</strong></span>
-        <span>Likes→Views<strong>${core.escapeHtml(core.formatMetric('likesToViews', summary.avg.likesToViews, mode))}</strong></span>
+        <span>Index<strong>${core.escapeHtml(core.formatIndex(summary.avg.index))}</strong></span>
+        <span>Likes / Views<strong>${core.escapeHtml(core.formatMetric('likeRate', summary.avg.likeRate, mode))}</strong></span>
+        <span>Views / Subs<strong>${core.escapeHtml(core.formatMetric('viewsPerSub', summary.avg.viewsPerSub, mode))}</strong></span>
+        <span>Comments / Views<strong>${core.escapeHtml(core.formatMetric('commentRate', summary.avg.commentRate, mode))}</strong></span>
       `;
     } else {
       footerEl.style.display = 'none';
@@ -1232,14 +1665,29 @@
 
   shadow.getElementById('ytc-refresh').addEventListener('click', () => {
     if (state.videos.length === 0) return;
+    dismissedLegacyHint = false;
     safeSend({ type: 'REFRESH_ALL' });
     showToast('Refreshing metrics…');
+  });
+
+  shadow.getElementById('ytc-legacy-refresh').addEventListener('click', () => {
+    if (state.videos.length === 0) return;
+    dismissedLegacyHint = false;
+    safeSend({ type: 'REFRESH_ALL' });
+    showToast('Refreshing metrics…');
+  });
+
+  shadow.getElementById('ytc-legacy-dismiss').addEventListener('click', () => {
+    dismissedLegacyHint = true;
+    legacyBannerEl.style.display = 'none';
   });
 
   shadow.getElementById('ytc-copy').addEventListener('click', async () => {
     if (state.videos.length === 0) return;
     try {
-      await navigator.clipboard.writeText(core.buildCsv(state.videos));
+      const indexData = core.computeIndexResults(state.videos);
+      const sorted = core.sortVideos(state.videos, state.prefs.sortBy, state.prefs.sortDir, indexData);
+      await navigator.clipboard.writeText(core.buildCsv(sorted, indexData));
       showToast('Copied CSV to clipboard');
     } catch {
       showToast('Could not copy CSV');
@@ -1248,6 +1696,8 @@
 
   shadow.getElementById('ytc-clear').addEventListener('click', () => {
     if (state.videos.length === 0) return;
+    expandedIds.clear();
+    dismissedLegacyHint = false;
     safeSend({ type: 'CLEAR_ALL' });
     showToast('Cleared comparison');
   });
@@ -1278,8 +1728,12 @@
       let sortBy = col;
       let sortDir = 'desc';
       if (state.prefs.sortBy === col) {
-        if (state.prefs.sortDir === 'desc') sortDir = 'asc';
-        else sortBy = 'order';
+        if (state.prefs.sortDir === 'desc') {
+          sortDir = 'asc';
+        } else {
+          sortBy = 'index';
+          sortDir = 'desc';
+        }
       }
       safeSend({ type: 'SET_PREFS', prefs: { sortBy, sortDir } });
       return;
@@ -1287,7 +1741,19 @@
 
     const removeBtn = e.target.closest('button[data-action="remove"]');
     if (removeBtn) {
+      expandedIds.delete(removeBtn.dataset.id);
       safeSend({ type: 'REMOVE_VIDEO', videoId: removeBtn.dataset.id });
+      return;
+    }
+
+    if (e.target.closest('a, button')) return;
+
+    const row = e.target.closest('tr.video-row.is-clickable');
+    if (row && row.dataset.id) {
+      const id = row.dataset.id;
+      if (expandedIds.has(id)) expandedIds.delete(id);
+      else expandedIds.add(id);
+      renderModal();
     }
   });
 
@@ -1305,7 +1771,7 @@
     if (res && res.ok) {
       state = {
         videos: Array.isArray(res.videos) ? res.videos : [],
-        prefs: { ...core.DEFAULT_PREFS, ...(res.prefs || {}) }
+        prefs: core.normalizePrefs(res.prefs)
       };
     }
 
@@ -1317,7 +1783,7 @@
       const next = changes[STORAGE_KEY].newValue || {};
       state = {
         videos: Array.isArray(next.videos) ? next.videos : [],
-        prefs: { ...core.DEFAULT_PREFS, ...(next.prefs || {}) }
+        prefs: core.normalizePrefs(next.prefs)
       };
       renderUI();
     });

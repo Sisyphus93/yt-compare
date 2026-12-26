@@ -15,7 +15,7 @@ async function readState() {
   const state = res[STORAGE_KEY];
   return {
     videos: Array.isArray(state?.videos) ? state.videos : [],
-    prefs: { ...core.DEFAULT_PREFS, ...(state?.prefs || {}) }
+    prefs: core.normalizePrefs(state?.prefs)
   };
 }
 
@@ -37,7 +37,8 @@ async function fetchWatchData(videoId) {
   const url = `https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}&hl=en`;
   const modes = ['omit', 'include'];
   let lastError = 'Failed to fetch video data';
-  let partialResult = null;
+  let bestResult = null;
+  let bestScore = -1;
 
   for (const credentials of modes) {
     const controller = new AbortController();
@@ -58,11 +59,12 @@ async function fetchWatchData(videoId) {
       const html = await res.text();
       const parsed = core.parseWatchPageHtml(html, videoId);
       if (parsed.ok) {
-        // A cookieless response occasionally omits the subscriber count; retry with
-        // cookies and keep the first result as a fallback.
-        if (Number.isFinite(parsed.data.subs)) return parsed;
-        if (!partialResult) partialResult = parsed;
-        lastError = parsed.error || lastError;
+        const score = core.scoreWatchDataCompleteness(parsed.data);
+        if (score >= 8) return parsed;
+        if (score > bestScore) {
+          bestScore = score;
+          bestResult = parsed;
+        }
         continue;
       }
       lastError = parsed.error || lastError;
@@ -73,7 +75,7 @@ async function fetchWatchData(videoId) {
     }
   }
 
-  return partialResult || { ok: false, error: lastError };
+  return bestResult || { ok: false, error: lastError };
 }
 
 async function fetchAndSave(videoId) {
@@ -144,6 +146,11 @@ async function addVideos(items) {
         views: null,
         likes: null,
         subs: null,
+        comments: null,
+        commentsApprox: false,
+        commentsDisabled: false,
+        publishedAt: '',
+        publishDate: '',
         status: 'loading',
         error: null,
         addedAt: Date.now()
@@ -230,6 +237,11 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
               views: null,
               likes: null,
               subs: null,
+              comments: null,
+              commentsApprox: false,
+              commentsDisabled: false,
+              publishedAt: '',
+              publishDate: '',
               status: 'loading',
               error: null,
               addedAt: Date.now()
@@ -304,7 +316,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       case 'SET_PREFS': {
         await withLock(async () => {
           const state = await readState();
-          state.prefs = { ...state.prefs, ...(msg.prefs || {}) };
+          state.prefs = core.normalizePrefs({ ...state.prefs, ...(msg.prefs || {}) });
           await writeState(state);
         });
         sendResponse({ ok: true });
