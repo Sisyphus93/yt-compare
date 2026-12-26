@@ -1,0 +1,16 @@
+{
+  "name": "yt-compare",
+  "version": "1.1.0",
+  "private": true,
+  "description": "Minimalist multi-video YouTube comparison using a 0–100 composite Index combining Likes/Views, Views/Subs, Comments/Views, and age-adjusted velocity.",
+  "main": "server.js",
+  "scripts": {
+    "dev": "node server.js",
+    "start": "node server.js",
+    "build": "node --check server.js && node --check background.js && node --check shared/core.js && node --check popup/chrome-shim.js && node --check popup/popup.js && node --check content/content.js",
+    "lint": "node --check server.js && node --check background.js && node --check shared/core.js && node --check popup/chrome-shim.js && node --check popup/popup.js && node --check content/content.js"
+  },
+  "dependencies": {
+    "express": "^5.3.0"
+  }
+}

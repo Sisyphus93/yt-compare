@@ -1393,14 +1393,14 @@
         valText = core.formatVelocity(res?.raw?.velocity1yEq);
         rawText = Number.isFinite(res?.raw?.velocity)
           ? `${core.formatCompact(res.raw.viewsPerDay)}/d · ${core.formatAge(res.raw.ageDays)}${dateStr ? ` (${dateStr})` : ''}`
-          : 'Publish date missing — refresh';
+          : (res?.legacyMissing ? 'Publish date missing — refresh' : 'Publish date unavailable');
       } else if (key === 'commentRate') {
         if (video.commentsDisabled) {
           valText = 'Off';
           rawText = 'Comments off — re-weighted';
         } else if (!Number.isFinite(res?.raw?.commentRate)) {
           valText = '—';
-          rawText = 'Unavailable — refresh';
+          rawText = res?.legacyMissing ? 'Unavailable — refresh' : 'Unavailable';
         } else {
           valText = core.formatMetric('commentRate', res.raw.commentRate, mode);
           rawText = `${commentLabel} / ${viewLabel}`;

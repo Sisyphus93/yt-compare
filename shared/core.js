@@ -717,12 +717,9 @@
 
   function isLegacyMissing(video) {
     if (!video || video.status !== 'ready') return false;
-    const missingDate = !(
-      (typeof video.publishedAt === 'string' && video.publishedAt.trim()) ||
-      (typeof video.publishDate === 'string' && video.publishDate.trim())
-    );
-    const missingComments = !Number.isFinite(video.comments) && !video.commentsDisabled;
-    return missingDate || missingComments;
+    const legacyDate = !('publishedAt' in video) && !(typeof video.publishDate === 'string' && video.publishDate.trim());
+    const legacyComments = !('comments' in video) || typeof video.commentsDisabled !== 'boolean';
+    return legacyDate || legacyComments;
   }
 
   function computeIndexResults(videos, now = Date.now()) {
@@ -1061,7 +1058,8 @@
       if (key === 'viewsPerSub') {
         return value >= 10 ? `${value.toFixed(1)}×` : `${value.toFixed(2)}×`;
       }
-      if (value <= 0) return '—';
+      if (value === 0) return '0';
+      if (value < 0) return '—';
       const inv = 1 / value;
       if (inv >= 100) return `1 : ${Math.round(inv).toLocaleString('en-US')}`;
       if (inv >= 10) return `1 : ${inv.toFixed(1)}`;
@@ -1092,14 +1090,14 @@
     }
 
     if (key === 'velocity') {
-      if (!Number.isFinite(raw.velocity)) return 'Publish date unavailable — refresh to fetch';
+      if (!Number.isFinite(raw.velocity)) return res?.legacyMissing ? 'Publish date unavailable — refresh to fetch' : 'Publish date unavailable';
       const dateStr = video.publishDate || (video.publishedAt ? video.publishedAt.slice(0, 10) : 'unknown date');
       return `Velocity = ${formatCompact(raw.velocity1yEq)} 1y eq · damped ${raw.velocity.toFixed(1)} (views / √(age + 7)) · ${formatCompact(raw.viewsPerDay)} views/day · ${formatAge(raw.ageDays)} (${dateStr})${scoreStr}`;
     }
 
     if (key === 'commentRate') {
       if (video.commentsDisabled) return 'Comments are turned off on this video — weight re-distributed';
-      if (!Number.isFinite(raw.commentRate)) return 'Comment count unavailable — refresh to fetch';
+      if (!Number.isFinite(raw.commentRate)) return res?.legacyMissing ? 'Comment count unavailable — refresh to fetch' : 'Comment count unavailable';
       const ratioPart = raw.commentRate > 0 ? `1 comment per ${(1 / raw.commentRate).toFixed(1)} views` : '0 comments';
       return `Comments / Views = ${commentLabel} / ${viewLabel} (${formatPercent(raw.commentRate)} · ${ratioPart})${scoreStr} · Note: YouTube's count includes creator replies.`;
     }
