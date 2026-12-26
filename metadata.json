@@ -1,5 +1,0 @@
-{
-  "name": "YT Compare",
-  "description": "Minimalist multi-video YouTube comparison using a 0–100 composite Index combining Likes/Views, Views/Subs, Comments/Views, and age-adjusted velocity.",
-  "requestFramePermissions": []
-}
