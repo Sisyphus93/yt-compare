@@ -1,0 +1,23 @@
+{
+  "manifest_version": 3,
+  "name": "YT Compare",
+  "version": "1.0.0",
+  "description": "Minimalist multi-video YouTube comparison for Subscriber-to-Views, Subscriber-to-Likes, and Likes-to-Views.",
+  "permissions": ["storage"],
+  "host_permissions": ["https://www.youtube.com/*"],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_title": "YT Compare",
+    "default_popup": "popup/popup.html"
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://www.youtube.com/*"],
+      "js": ["shared/core.js", "content/content.js"],
+      "css": ["content/content.css"],
+      "run_at": "document_idle"
+    }
+  ]
+}

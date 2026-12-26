@@ -1,0 +1,106 @@
+/* Discreet thumbnail '+' / '✓' button */
+.ytc-thumb-btn {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 25;
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(15, 15, 17, 0.72);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  color: #f4f4f5;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+  opacity: 0;
+  transform: scale(0.92);
+  transition: opacity 0.16s ease, transform 0.16s ease, background-color 0.16s ease, border-color 0.16s ease;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.28);
+  outline: none;
+  pointer-events: auto;
+}
+
+.ytc-card-host:hover .ytc-thumb-btn,
+.ytc-thumb-btn:focus-visible,
+.ytc-thumb-btn.is-selected {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.ytc-thumb-btn:hover {
+  background: rgba(24, 24, 27, 0.92);
+  border-color: rgba(255, 255, 255, 0.45);
+}
+
+.ytc-thumb-btn.is-selected {
+  background: #10b981;
+  border-color: #34d399;
+  color: #052e16;
+  box-shadow: 0 4px 14px rgba(16, 185, 129, 0.42);
+}
+
+.ytc-thumb-btn svg {
+  width: 14px;
+  height: 14px;
+  display: block;
+  pointer-events: none;
+}
+
+/* Native-feeling Watch Page button */
+.ytc-watch-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 14px;
+  margin-right: 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.08);
+  color: #f1f1f1;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+html:not([dark]) .ytc-watch-btn {
+  border-color: rgba(0, 0, 0, 0.1);
+  background: rgba(0, 0, 0, 0.05);
+  color: #0f0f0f;
+}
+
+.ytc-watch-btn:hover {
+  background: rgba(255, 255, 255, 0.15);
+}
+
+html:not([dark]) .ytc-watch-btn:hover {
+  background: rgba(0, 0, 0, 0.1);
+}
+
+.ytc-watch-btn.is-selected {
+  background: rgba(16, 185, 129, 0.18);
+  border-color: rgba(52, 211, 153, 0.45);
+  color: #34d399;
+}
+
+html:not([dark]) .ytc-watch-btn.is-selected {
+  background: rgba(5, 150, 105, 0.12);
+  border-color: rgba(5, 150, 105, 0.35);
+  color: #047857;
+}
+
+.ytc-watch-btn svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}
